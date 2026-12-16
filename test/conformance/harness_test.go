@@ -417,6 +417,15 @@ func (e *Env) CreateModule(name string) {
 	e.t.Logf("buf %s has no `registry module create`; created acme/%s through the store", e.cli.Version, e.Name(name))
 }
 
+// Organization reads organization <name> (already suffixed with Name) from
+// the store, or the API when remote; missing ones return store.ErrNotFound.
+func (e *Env) Organization(name string) (store.Owner, error) {
+	if e.api != nil {
+		return e.api.organization(context.Background(), name)
+	}
+	return e.St.GetOwner(context.Background(), name)
+}
+
 // Module reads acme/<name> from the store (or the API, when remote).
 func (e *Env) Module(name string) store.Module {
 	e.t.Helper()

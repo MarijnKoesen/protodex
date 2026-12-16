@@ -3,7 +3,6 @@
 package conformance
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -173,10 +172,10 @@ func scenarioModule(t T, e *Env) {
 }
 
 func scenarioOrganization(t T, e *Env) {
-	ctx := context.Background()
-	org := e.Host + "/platform"
+	name := e.Name("platform")
+	org := e.Host + "/" + name
 	e.OK("", "registry", "organization", "create", org)
-	o, err := e.St.GetOwner(ctx, "platform")
+	o, err := e.Organization(name)
 	if err != nil || o.Type != store.OwnerOrganization {
 		t.Fatalf("stored organization = %+v, %v", o, err)
 	}
@@ -186,13 +185,13 @@ func scenarioOrganization(t T, e *Env) {
 
 	var info map[string]any
 	out := e.OK("", "registry", "organization", "info", org, "--format=json")
-	if err := json.Unmarshal([]byte(out), &info); err != nil || info["name"] != "platform" {
+	if err := json.Unmarshal([]byte(out), &info); err != nil || info["name"] != name {
 		t.Fatalf("organization info = %v, %v\n%s", info, err, out)
 	}
 	e.Fails("", "registry", "organization", "info", e.Host+"/nope")
 
 	e.OK("", "registry", "organization", "update", org, "--description=platform team", "--url=https://platform.example")
-	if o, _ := e.St.GetOwner(ctx, "platform"); o.Description != "platform team" || o.URL != "https://platform.example" {
+	if o, _ := e.Organization(name); o.Description != "platform team" || o.URL != "https://platform.example" {
 		t.Fatalf("stored organization after update = %+v", o)
 	}
 
@@ -203,7 +202,7 @@ func scenarioOrganization(t T, e *Env) {
 		e.OK("", "registry", "module", "delete", org+"/tools", "--force")
 	}
 	e.OK("", "registry", "organization", "delete", org, "--force")
-	if _, err := e.St.GetOwner(ctx, "platform"); err == nil {
+	if _, err := e.Organization(name); err == nil {
 		t.Fatalf("organization still stored after delete")
 	}
 	e.Fails("", "registry", "organization", "info", org)

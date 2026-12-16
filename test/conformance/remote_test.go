@@ -26,6 +26,7 @@ import (
 	modulev1 "github.com/marijnkoesen/protodex/gen/buf/registry/module/v1"
 	"github.com/marijnkoesen/protodex/gen/buf/registry/module/v1/modulev1connect"
 	ownerv1 "github.com/marijnkoesen/protodex/gen/buf/registry/owner/v1"
+	"github.com/marijnkoesen/protodex/gen/buf/registry/owner/v1/ownerv1connect"
 	"github.com/marijnkoesen/protodex/internal/store"
 )
 
@@ -122,6 +123,7 @@ type remoteAPI struct {
 	modules modulev1connect.ModuleServiceClient
 	labels  modulev1connect.LabelServiceClient
 	commits modulev1connect.CommitServiceClient
+	orgs    ownerv1connect.OrganizationServiceClient
 }
 
 func newRemoteAPI(base, token string, proxy *http.Transport) *remoteAPI {
@@ -138,6 +140,7 @@ func newRemoteAPI(base, token string, proxy *http.Transport) *remoteAPI {
 		modules: modulev1connect.NewModuleServiceClient(hc, base, auth),
 		labels:  modulev1connect.NewLabelServiceClient(hc, base, auth),
 		commits: modulev1connect.NewCommitServiceClient(hc, base, auth),
+		orgs:    ownerv1connect.NewOrganizationServiceClient(hc, base, auth),
 	}
 }
 
@@ -191,6 +194,28 @@ func (a *remoteAPI) getLabelCommit(ctx context.Context, owner, name, label strin
 	}
 	return store.Commit{ID: c.GetId(), ModuleID: c.GetModuleId(), Digest: digest, CreatedAt: c.GetCreateTime().AsTime(),
 		SourceControlURL: c.GetSourceControlUrl()}, nil
+}
+
+// organization reads an organization through the API. A missing one returns
+// store.ErrNotFound, like the store.
+func (a *remoteAPI) organization(ctx context.Context, name string) (store.Owner, error) {
+	resp, err := a.orgs.GetOrganizations(ctx, connect.NewRequest(&ownerv1.GetOrganizationsRequest{OrganizationRefs: []*ownerv1.OrganizationRef{
+		{Value: &ownerv1.OrganizationRef_Name{Name: name}},
+	}}))
+	if connect.CodeOf(err) == connect.CodeNotFound {
+		return store.Owner{}, store.ErrNotFound
+	}
+	if err != nil {
+		return store.Owner{}, err
+	}
+	if len(resp.Msg.GetOrganizations()) != 1 {
+		return store.Owner{}, fmt.Errorf("GetOrganizations %s returned %d organizations", name, len(resp.Msg.GetOrganizations()))
+	}
+	o := resp.Msg.GetOrganizations()[0]
+	return store.Owner{
+		ID: o.GetId(), Name: o.GetName(), Type: store.OwnerOrganization, Description: o.GetDescription(), URL: o.GetUrl(),
+		CreatedAt: o.GetCreateTime().AsTime(), UpdatedAt: o.GetUpdateTime().AsTime(),
+	}, nil
 }
 
 func (a *remoteAPI) module(t T, owner, name string) store.Module {
